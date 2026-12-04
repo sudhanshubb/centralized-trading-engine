@@ -59,7 +59,9 @@ def test_live_feed_fills_history_then_follows(tmp_path, monkeypatch):
         assert c.get("/signals/BTCUSDT").json()["advice"] in ("BUY", "SELL", "HOLD")
         assert len(binance.calls) == 2                                    # six questions within 2 s = one fetch
         clock[0] += 5
-        assert c.get("/health").json()["trades_stored"] == 35             # 5 new deals, the other 25 are repeats
+        h = c.get("/health").json()
+        assert h["trades_stored"] == 35                                   # 5 new deals ...
+        assert h["rejected"]["LIVE"] == {}                                # ... and the 25 repeats never reach Clean
         assert binance.calls[-1] == "/v3/trades" and binance.calls.count("/v3/klines") == 1
 
 

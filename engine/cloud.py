@@ -50,6 +50,7 @@ class CloudFeed:
         self.feed = None            # "LIVE" or "REPLAY", decided at the first pump
         self.last_pump = 0.0
         self.replay_until_ms = None
+        self.newest_id = {}         # symbol -> the newest Binance deal number already handed to Clean
         self._replay = None
         self._http = None
 
@@ -108,9 +109,13 @@ class CloudFeed:
         if have_minute is None or oldest_minute > have_minute + 1:
             first = oldest_minute - SEED_MINUTES if have_minute is None else max(have_minute + 1, oldest_minute - SEED_MINUTES)
             self._fill_from_candles(symbol, first, oldest_minute - 1)
-        for d in sorted(deals, key=lambda d: int(d["time"])):
+        seen = self.newest_id.get(symbol, -1)
+        for d in sorted(deals, key=lambda d: int(d["id"])):
+            if int(d["id"]) <= seen:
+                continue        # each fetch overlaps the last one; hand over only the deals that are new
             # Rewrite the REST answer into the shape of a stream message, so Clean treats it like any LIVE deal.
             self.pipe.handle({"e": "trade", "s": symbol, "t": d["id"], "p": d["price"], "q": d["qty"], "T": d["time"]}, "LIVE")
+            self.newest_id[symbol] = int(d["id"])
 
     def _fill_from_candles(self, symbol, first_minute, last_minute):
         """Fill minutes we slept through from Binance's one-minute candles (labelled LIVE-CANDLE)."""
