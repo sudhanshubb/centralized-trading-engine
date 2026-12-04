@@ -63,8 +63,10 @@ if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyCon
   Write-Host "Port $Port is already in use. If the engine is already running, just open: $Page`?api=http://localhost:$Port"; exit 1
 }
 $env:CTE_CORS_ORIGINS = ([uri]$Page).GetLeftPart([UriPartial]::Authority) + ",http://localhost:$Port,http://127.0.0.1:$Port"
-$mode = if ($ReplayOnly) { @() } else { @("--auto") }     # --auto: live Testnet prices, falls back to the recording by itself
+$run = @("run.py")
+if (-not $ReplayOnly) { $run += "--auto" }                 # --auto: live Testnet prices, falls back to the recording by itself
+$run += @("--port", "$Port")
 if (-not $NoBrowser) { Start-Job -ScriptBlock { param($u) Start-Sleep -Seconds 6; Start-Process $u } -ArgumentList "$Page`?api=http://localhost:$Port" | Out-Null }
 Write-Host "Starting the engine on http://127.0.0.1:$Port  (Ctrl+C stops it). Dashboard: $Page`?api=http://localhost:$Port`n"
 Set-Location $dir
-& $vpy run.py @mode --port $Port
+& $vpy $run
