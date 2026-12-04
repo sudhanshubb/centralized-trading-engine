@@ -26,6 +26,7 @@ import asyncio
 import contextlib
 import inspect
 import logging
+import os
 import time
 import uuid
 from pathlib import Path
@@ -179,10 +180,12 @@ def create_app(mode=None, db_path=None, exchange=None, start_background=True, re
         # ---- start-up ----
         db = store.connect(db_path or config.DB_PATH)
         pipe = Pipeline(db)
-        pipe.mode = "LIVE" if mode in ("live", "auto") else "REPLAY"
+        pipe.mode = "LIVE" if mode in ("live", "auto", "cloud") else "REPLAY"
         ex = exchange
         if ex is None:
-            if mode == "live" and config.API_KEY and config.API_SECRET:
+            if mode == "cloud":
+                ex = FakeExchange(pipe.last_price)   # no exchange key lives in the cloud; orders are SIMULATED
+            elif mode == "live" and config.API_KEY and config.API_SECRET:
                 ex = TestnetExchange(config.REST_URL, config.API_KEY, config.API_SECRET, config.RECV_WINDOW)
             elif mode == "live":
                 ex = NoKeysExchange()     # prices still flow; orders explain what is missing
@@ -191,7 +194,11 @@ def create_app(mode=None, db_path=None, exchange=None, start_background=True, re
         state.update(db=db, pipe=pipe, exchange=ex)
         app.state.pipe = pipe   # lets tests feed messages straight in
         stop, tasks = asyncio.Event(), []
-        if start_background:
+        if mode == "cloud":
+            # CLOUD: nothing runs in the background. Each request pumps the feed first (see engine/cloud.py).
+            from .cloud import CloudFeed
+            state["feed"] = CloudFeed(pipe, config.SYMBOLS, replay_file_path or config.REPLAY_FILE)
+        elif start_background:
             replay_path = replay_file_path or config.REPLAY_FILE
             newest = store.last_trade(db, config.SYMBOLS[0])     # resume the replay after what is already stored
             after_ts = newest["ts"] if newest else None
@@ -237,9 +244,11 @@ def create_app(mode=None, db_path=None, exchange=None, start_background=True, re
         so the log shows only real API calls. The key is printed as ****.
         """
         t0 = time.perf_counter()
-        response = await call_next(request)
         path = request.url.path
         quiet = path == "/trace" or path.startswith("/docs") or path == "/openapi.json" or "." in path.rsplit("/", 1)[-1] or path == "/"
+        if not quiet and state.get("feed"):
+            state["feed"].pump()      # CLOUD mode: fetch the newest deals before answering
+        response = await call_next(request)
         if not quiet:
             q = ("?" + request.url.query) if request.url.query else ""
             key = "  key=****" if request.headers.get("x-api-key") else ""
@@ -280,7 +289,8 @@ def create_app(mode=None, db_path=None, exchange=None, start_background=True, re
     @app.get("/health", tags=["status"], summary="Is the engine running, and in which mode?")
     async def health():
         p = pipe()
-        return {"ok": True, "mode": p.mode, "trades_stored": p.stored, "rejected": p.rejected(), "version": API_VERSION}
+        return {"ok": True, "mode": p.mode, "trades_stored": p.stored, "rejected": p.rejected(), "version": API_VERSION,
+                "cloud": bool(state.get("feed")), "commit": os.getenv("CTE_COMMIT", "")}
 
     @app.get("/prices/{symbol}", response_model=Price, responses=ERRORS, tags=["market"], summary="Latest price of one symbol")
     async def get_price(symbol: str):

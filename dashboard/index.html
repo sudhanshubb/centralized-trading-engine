@@ -23,6 +23,7 @@
   <div>
     <h1>Centralized Trading Engine</h1>
     <p class="sub">Binance Spot Testnet · practice market, toy money · advice only, a human places every order</p>
+    <p class="credit">Built by Ansh Vir Bhargav as his CS698B course project at IIT Kanpur (2026-27, Sem I). This is Sudhanshu Bhargav's copy, changed only so it runs by itself. Original: <a href="https://github.com/vir-cipher/centralized-trading-engine" target="_blank" rel="noopener">github.com/vir-cipher/centralized-trading-engine</a>. Practice money only.</p>
   </div>
   <div class="right">
     <button id="badge" class="badge" type="button" title="Where the prices come from. Click to see how the code works.">…</button>
@@ -130,7 +131,7 @@
     </tbody></table></div>
   </details>
   <details class="slim"><summary>③ The code: GitHub and every file in plain words</summary>
-    <p class="small"><a href="https://github.com/vir-cipher/centralized-trading-engine" target="_blank" rel="noopener">Open the repository on GitHub ↗</a></p>
+    <p class="small"><a href="https://github.com/vir-cipher/centralized-trading-engine" target="_blank" rel="noopener">Open the repository on GitHub ↗</a> (Ansh's original) · <a href="https://github.com/sudhanshubb/centralized-trading-engine" target="_blank" rel="noopener">this self-running copy ↗</a></p>
   <div class="scroll"><table><thead><tr><th>File</th><th>What it does</th><th></th></tr></thead><tbody>
 <tr><td><code>run.py</code></td><td>The start button. One command starts every part of the engine.</td><td><a href="https://github.com/vir-cipher/centralized-trading-engine/blob/main/run.py" target="_blank" rel="noopener">open ↗</a></td></tr>
 <tr><td><code>engine/config.py</code></td><td>The settings card: which coin, which mode, where the database file lives. Keys come from .env, never from the code.</td><td><a href="https://github.com/vir-cipher/centralized-trading-engine/blob/main/engine/config.py" target="_blank" rel="noopener">open ↗</a></td></tr>
@@ -219,6 +220,7 @@ python run.py   # REPLAY: MOCK data, no keys
 <div id="toasts" class="toasts" aria-live="polite"></div>
 <footer>API menu: <a id="docs-link" href="/docs">/docs</a> · data in REPLAY and SNAPSHOT modes is MOCK</footer>
 <script src="vendor/chart.umd.js"></script>
+<script src="config.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

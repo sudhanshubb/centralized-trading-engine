@@ -50,7 +50,7 @@ let tracePaused = false, refreshNo = 0, lastCurl = "";
 
 // What base address to print in the curl line.
 function baseUrl() {
-  return SNAPSHOT ? "http://localhost:8000" : (API || location.origin);
+  return SNAPSHOT ? "http://localhost:8000" : (API.startsWith("/") ? location.origin + API : (API || location.origin));
 }
 
 // Turn one call into the curl command that does the same thing.
@@ -186,7 +186,7 @@ async function refresh() {
     showInventory(orders);
     showPortfolio(orders, price.price);
     announceFills(orders);
-    explainSource(mode);
+    explainSource(mode, health.cloud);
   } catch (e) {
     $("badge").textContent = "OFFLINE"; $("badge").className = "badge";
   }
@@ -282,7 +282,11 @@ function popup(text) {
 }
 
 // Real feed or simulated? One plain sentence for each mode.
-function explainSource(mode) {
+function explainSource(mode, cloud) {
+  if (cloud && mode === "LIVE") {
+    $("source-note").textContent = "LIVE, cloud engine: prices are real Binance Spot Testnet trades, fetched over HTTPS each time this page asks. Minutes the engine slept through are filled from Binance's own one-minute candles. Orders go to a pretend exchange inside the engine and are marked SIMULATED: no exchange key is kept in the cloud.";
+    return;
+  }
   const text = {
     LIVE: "LIVE: prices are the real Binance Spot Testnet trade stream, arriving now. Orders are really sent to Binance Testnet (practice market, toy money), signed with our secret key.",
     REPLAY: "REPLAY: prices are REAL Testnet trades that were recorded earlier and are now played back in a loop, so the demo works without internet. Orders go to a pretend exchange inside the engine and are marked SIMULATED.",
@@ -369,13 +373,42 @@ $("connect").addEventListener("click", () => {
   location.search = "?api=http://localhost:8000";   // reload, talking to the engine on this laptop
 });
 
-// Start: is the API here? If not, fall back to snapshot.json (static website mode).
+// --- Added in the self-running copy -------------------------------------------------
+// 1. A cloud engine. config.js may name one (window.CTE_CLOUD_API). On the hosted page
+//    that is the engine on Google Cloud Run, which wakes up when this page calls it.
+// 2. Going quiet. A cloud engine is billed while it answers. So this page stops asking
+//    when the tab is hidden, and after 10 minutes without a click, key or mouse move.
+const CLOUD_API = (window.CTE_CLOUD_API || "").replace(/\/$/, "");
+const IDLE_MS = 10 * 60 * 1000;
+let lastActive = Date.now(), wasQuiet = false;
+for (const ev of ["pointerdown", "pointermove", "keydown", "scroll", "touchstart"]) {
+  window.addEventListener(ev, () => { lastActive = Date.now(); }, { passive: true });
+}
+function awake() {
+  const quiet = document.hidden || Date.now() - lastActive > IDLE_MS;
+  if (quiet && !wasQuiet) traceLine("meta", "Paused: the tab is hidden or nothing was touched for 10 minutes. The page has stopped calling the engine. Move the mouse to carry on.");
+  if (!quiet && wasQuiet) traceLine("meta", "Carrying on.");
+  wasQuiet = quiet;
+  return !quiet;
+}
+async function answers(base) {
+  try { const r = await fetch(base + "/health"); if (!r.ok) return false; const h = await r.json(); return h && h.ok === true; }
+  catch (e) { return false; }
+}
+
+// Start: is the API here? If not, is there a cloud engine? If not, fall back to snapshot.json.
 (async function start() {
   let dark = false; try { dark = localStorage.getItem("cte-theme") === "dark"; } catch (e) {}
   setTheme(dark);
   traceLine("meta", "Call trace: every request this page sends to the API, as a curl command.");
-  try { const r = await fetch(API + "/health"); if (!r.ok) throw 0; await r.json(); }
-  catch (e) {
+  let found = false;
+  if (!API && CLOUD_API) {                       // a static website that names a cloud engine
+    traceLine("meta", "Waking the cloud engine at " + CLOUD_API + " (the first answer can take a few seconds) ...");
+    if (await answers(CLOUD_API)) { API = CLOUD_API; found = true; $("docs-link").href = API + "/docs"; $("docs-link").textContent = "the cloud engine's /docs"; }
+  } else {
+    found = await answers(API);                  // the engine serves this page, or ?api= names a laptop engine
+  }
+  if (!found) {
     try { SNAPSHOT = await (await fetch("snapshot.json")).json(); } catch (e2) { SNAPSHOT = null; }
     if (SNAPSHOT) {
       $("docs-link").href = "api.html"; $("docs-link").textContent = "static copy of the API menu";
@@ -385,8 +418,12 @@ $("connect").addEventListener("click", () => {
     }
   }
   refresh();
-  if (!SNAPSHOT) { setInterval(refresh, 3000); setInterval(pollEngineLog, 2000); pollEngineLog(); }
-  if (API) traceLine("meta", "Talking to the engine at " + API);
+  if (!SNAPSHOT) {
+    setInterval(() => { if (awake()) refresh(); }, 3000);
+    setInterval(() => { if (awake()) pollEngineLog(); }, 2000);
+    pollEngineLog();
+  }
+  if (API) traceLine("meta", "Talking to the engine at " + (API.startsWith("http") ? API : location.origin + API));
 })();
 
 // Code map: click the mode badge to see what each file does, with links to GitHub.

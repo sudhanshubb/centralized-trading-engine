@@ -67,3 +67,4 @@ pre.cmd{background:#0b0f10;color:#d7e3e8;font:12.5px/1.5 ui-monospace,Consolas,m
 /* The mode badge is the hidden door to the code map: invisible, still clickable, shown when focused by keyboard. */
 #badge{opacity:0}
 #badge:focus-visible{opacity:1}
+.credit{margin:6px 0 0;font-size:.88rem;color:var(--muted);max-width:70ch}.credit a{color:inherit}

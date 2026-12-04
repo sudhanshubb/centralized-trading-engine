@@ -1,5 +1,25 @@
 # Centralized Trading Engine
 
+> **Built by Ansh Vir Bhargav as his CS698B course project at IIT Kanpur (2026-27, Sem I).** This is Sudhanshu Bhargav's copy, changed only so it runs by itself. Original: [github.com/vir-cipher/centralized-trading-engine](https://github.com/vir-cipher/centralized-trading-engine). Practice money only.
+
+## What this copy adds (everything else is Ansh's work, unchanged)
+
+| Added | File | In plain words |
+|---|---|---|
+| CLOUD mode | `engine/cloud.py` | The engine can run on a cloud service that sleeps between visitors. It fetches the newest deals when the page asks, instead of keeping a line open all day |
+| Testnet-only guard | `engine/config.py` | The engine refuses to start if an address is not the Binance Spot Testnet |
+| Container | `Dockerfile` | The engine packed as a small Linux box for Google Cloud Run |
+| Deploy on every push, no stored key | `.github/workflows/deploy.yml`, `deploy/setup_gcp.sh` | GitHub proves which repository it is; Google gives a pass that lasts minutes |
+| Laptop start | `deploy/start-laptop.ps1` | One PowerShell script downloads this code at a fixed version and starts it on `127.0.0.1` |
+| Page | `dashboard/` | Credit line, finds the cloud engine (`config.js`), stops calling when the tab is hidden or idle for 10 minutes |
+| Tests | `tests/test_cloud.py` | CLOUD mode against a pretend Binance, no internet |
+
+Run it: **cloud**, open https://bhargavs-projects.web.app/cte/ · **laptop**, see the same page for the script · **by hand**, the three commands below.
+
+In the cloud no exchange key is stored: prices are real Testnet prices, orders go to the pretend exchange and are marked SIMULATED.
+
+---
+
 A small trading **gateway** for the Binance Spot Testnet (a practice market that uses toy money):
 
 - **listens** to live trades;
