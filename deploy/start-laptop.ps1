@@ -18,7 +18,8 @@ param(
   [string]$Repo = "sudhanshubb/centralized-trading-engine",
   [string]$Page = "https://bhargavs-projects.web.app/cte/app/",
   [int]$Port    = 8000,
-  [switch]$ReplayOnly                                         # recorded MOCK data only; no internet after the download
+  [switch]$ReplayOnly,                                        # recorded MOCK data only; no internet after the download
+  [switch]$NoBrowser                                          # do not open the dashboard (used when testing)
 )
 $ErrorActionPreference = "Stop"
 Write-Host "`n  Centralized Trading Engine - laptop start`n  code: github.com/$Repo @ $Ref`n"
@@ -63,7 +64,7 @@ if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyCon
 }
 $env:CTE_CORS_ORIGINS = ([uri]$Page).GetLeftPart([UriPartial]::Authority) + ",http://localhost:$Port,http://127.0.0.1:$Port"
 $mode = if ($ReplayOnly) { @() } else { @("--auto") }     # --auto: live Testnet prices, falls back to the recording by itself
-Start-Job -ScriptBlock { param($u) Start-Sleep -Seconds 6; Start-Process $u } -ArgumentList "$Page`?api=http://localhost:$Port" | Out-Null
-Write-Host "Starting the engine on http://127.0.0.1:$Port  (Ctrl+C stops it). The dashboard opens in your browser in a few seconds.`n"
+if (-not $NoBrowser) { Start-Job -ScriptBlock { param($u) Start-Sleep -Seconds 6; Start-Process $u } -ArgumentList "$Page`?api=http://localhost:$Port" | Out-Null }
+Write-Host "Starting the engine on http://127.0.0.1:$Port  (Ctrl+C stops it). Dashboard: $Page`?api=http://localhost:$Port`n"
 Set-Location $dir
 & $vpy run.py @mode --port $Port
