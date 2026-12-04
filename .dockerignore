@@ -1,0 +1,12 @@
+.git
+.github
+.venv
+__pycache__
+*.pyc
+.env
+data/*.sqlite3
+tests
+docs
+plugin
+tools
+deploy

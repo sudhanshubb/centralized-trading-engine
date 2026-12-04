@@ -1,0 +1,61 @@
+# Deploys the engine to Google Cloud Run on every push to main, after the tests pass.
+#
+# In plain words:
+#   No password and no key is stored anywhere. For each run, GitHub signs a short note
+#   saying "this is repository <owner>/<name>". Google checks the note against a trust rule
+#   (Workload Identity Federation) and hands back a pass that lasts a few minutes.
+#   The four names below are repository VARIABLES (Settings > Secrets and variables >
+#   Actions > Variables). They are names, not secrets. A fork without them skips this job.
+#
+#     GCP_PROJECT_ID     the Google Cloud / Firebase project
+#     GCP_WIF_PROVIDER   projects/<number>/locations/global/workloadIdentityPools/github/providers/github
+#     GCP_REGION         e.g. asia-south1
+#     CTE_SERVICE        the Cloud Run service name, e.g. cte-engine
+#
+# One-time setup of the Google side: deploy/setup_gcp.sh
+name: deploy
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency: deploy-cloud-run
+jobs:
+  deploy:
+    if: vars.GCP_WIF_PROVIDER != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write      # lets this job ask GitHub for the signed note
+    env:
+      REGION: ${{ vars.GCP_REGION }}
+      SERVICE: ${{ vars.CTE_SERVICE }}
+      IMAGE: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/cte/${{ vars.CTE_SERVICE }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Tests first; a red test stops the deploy
+        run: |
+          pip install -r requirements.txt
+          python -m pytest -q
+      - uses: google-github-actions/auth@v3
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: Build the container and push it
+        run: |
+          gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+          docker build -t "$IMAGE:$GITHUB_SHA" .
+          docker push "$IMAGE:$GITHUB_SHA"
+      - name: Deploy this commit
+        run: |
+          gcloud run deploy "$SERVICE" --image "$IMAGE:$GITHUB_SHA" --region "$REGION" \
+            --update-env-vars "CTE_COMMIT=$GITHUB_SHA" --quiet
+      - name: Ask the live engine which commit it runs
+        run: |
+          URL=$(gcloud run services describe "$SERVICE" --region "$REGION" --format 'value(status.url)')
+          echo "engine: $URL"
+          curl -fsS -m 60 "$URL/health" | tee health.json
+          grep -q "\"commit\":\"$GITHUB_SHA\"" health.json
